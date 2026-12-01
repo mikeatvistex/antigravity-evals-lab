@@ -19,6 +19,7 @@ class EvalCase:
     reference_sql: str | None = None
     tolerance_cents: int = 0
     tags: list[str] = field(default_factory=list)
+    teaching_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class EvalTrace:
     grader_results: list[GraderResult]
     overall_passed: bool
     total_latency_ms: float
+    teaching_note: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

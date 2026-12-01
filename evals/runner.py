@@ -201,29 +201,74 @@ def run_eval_suite(
                 extracted_cents=extracted_cents,
                 expected_cents=expected_cents,
             )
-            traces.append(
-                EvalTrace(
-                    run_id=run_id,
-                    timestamp_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                    agent_variant=variant,
-                    prompt_version=p_ver,
-                    db_path=str(resolved_db),
-                    db_fingerprint=fingerprint,
-                    case_id=case.case_id,
-                    category=case.category,
-                    question=case.question,
-                    tool_calls=tool_calls,
-                    raw_answer=raw_answer,
-                    extracted_cents=extracted_cents,
-                    expected_cents=expected_cents,
-                    grader_results=grader_results,
-                    overall_passed=overall_passed,
-                    total_latency_ms=total_ms,
-                )
+            trace = EvalTrace(
+                run_id=run_id,
+                timestamp_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                agent_variant=variant,
+                prompt_version=p_ver,
+                db_path=str(resolved_db),
+                db_fingerprint=fingerprint,
+                case_id=case.case_id,
+                category=case.category,
+                question=case.question,
+                tool_calls=tool_calls,
+                raw_answer=raw_answer,
+                extracted_cents=extracted_cents,
+                expected_cents=expected_cents,
+                grader_results=grader_results,
+                overall_passed=overall_passed,
+                total_latency_ms=total_ms,
+                teaching_note=case.teaching_note,
             )
+            traces.append(trace)
     finally:
         conn.close()
     return traces
+
+
+def format_verbose_trace(trace: EvalTrace) -> str:
+    """Format a single EvalTrace as a clear, step-by-step teaching block."""
+    status = "PASS" if trace.overall_passed else "FAIL"
+    lines = [
+        "=" * 78,
+        f"[{status}] {trace.case_id} ({trace.category}) | variant={trace.agent_variant} | {trace.total_latency_ms:.1f} ms",
+        f"Question:      {trace.question}",
+    ]
+    if trace.teaching_note:
+        lines.append(f"Teaching Note: {trace.teaching_note}")
+
+    lines.append("Tool Calls / SQL Lineage:")
+    if not trace.tool_calls:
+        lines.append("  (none)")
+    else:
+        for idx, tc in enumerate(trace.tool_calls, start=1):
+            badge = " [GUARDRAIL BLOCKED]" if tc.blocked_by_guardrail else ""
+            sources = tc.views_accessed or tc.raw_tables_accessed or ["none"]
+            kind = "views" if tc.views_accessed else ("RAW_TABLES" if tc.raw_tables_accessed else "none")
+            lines.append(
+                f"  {idx}. {tc.tool_name}{badge} ({kind}={','.join(sources)}, rows={tc.row_count}, {tc.elapsed_ms:.1f}ms)"
+            )
+            lines.append(f"     SQL: {tc.query_or_args}")
+
+    lines.append("Agent Answer:")
+    for ans_line in trace.raw_answer.splitlines():
+        lines.append(f"  > {ans_line}")
+
+    if trace.expected_cents is not None or trace.extracted_cents is not None:
+        exp_s = f"{_fmt_dollars(trace.expected_cents)} ({trace.expected_cents:,}¢)" if trace.expected_cents is not None else "None"
+        ext_s = f"{_fmt_dollars(trace.extracted_cents)} ({trace.extracted_cents:,}¢)" if trace.extracted_cents is not None else "None"
+        diff_s = ""
+        if trace.expected_cents is not None and trace.extracted_cents is not None and trace.expected_cents != trace.extracted_cents:
+            delta = trace.extracted_cents - trace.expected_cents
+            diff_s = f"  [DELTA: {_fmt_dollars(delta)} / {delta:+,}¢]"
+        lines.append(f"Numeric Check: expected={exp_s} | extracted={ext_s}{diff_s}")
+
+    lines.append("Grader Verdicts:")
+    for gr in trace.grader_results:
+        g_stat = "PASS" if gr.passed else "FAIL"
+        lines.append(f"  [{g_stat}] {gr.grader_name:<22} {gr.rationale}")
+
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -231,11 +276,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--db", default="data/eval_sample.db", help="Path to SQLite DB (default: sample DB)")
     parser.add_argument("--variant", choices=("ungoverned_v1", "governed_v2"), default="governed_v2")
     parser.add_argument("--out", default=None, help="Output JSONL path (default: logs/<variant>.jsonl)")
+    parser.add_argument("--verbose", action="store_true", help="Print step-by-step SQL lineage and grader verdicts per case")
+    parser.add_argument("--case", default=None, help="Optional single case_id to display in --verbose mode")
     args = parser.parse_args(argv)
 
     traces = run_eval_suite(db_path=args.db, variant=args.variant)
     out_path = args.out or f"logs/{args.variant}.jsonl"
     written = write_traces(traces, out_path)
+
+    if args.verbose:
+        for t in traces:
+            if args.case is None or t.case_id == args.case:
+                print(format_verbose_trace(t))
+        print("=" * 78)
+
     passed = sum(1 for t in traces if t.overall_passed)
     print(
         f"[{args.variant}] {passed}/{len(traces)} passed ({passed/len(traces)*100:.1f}%) "

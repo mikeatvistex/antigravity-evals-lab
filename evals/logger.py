@@ -46,6 +46,7 @@ def read_traces(log_path: str | pathlib.Path) -> list[EvalTrace]:
                     grader_results=[GraderResult(**gr) for gr in obj["grader_results"]],
                     overall_passed=bool(obj["overall_passed"]),
                     total_latency_ms=float(obj["total_latency_ms"]),
+                    teaching_note=obj.get("teaching_note", ""),
                 )
             )
     return traces

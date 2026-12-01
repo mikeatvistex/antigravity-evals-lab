@@ -41,15 +41,19 @@ uv run python -m evals.runner --db data/eval_sample.db --variant governed_v2 --o
 
 *(Swap `--db` to your Exercise 1 `price_opt.db` to run against all 4M rows!)*
 
-## Part C: Transparency Scorecard & Regression Diff (15 min)
+## Part C: Transparency Scorecard, `--verbose` Narration & Case Inspector (15 min)
 
-Ask an agent to build `evals/report.py` that reads two JSONL trace files and
-generates a Markdown + console **Transparency Scorecard** (`reports/scorecard.md`):
+Ask an agent to add `--verbose` live narration to `evals/runner.py` (streaming
+each case's SQL lineage, `[GUARDRAIL BLOCKED]` badges, expected vs. extracted
+cents, and all 5 grader rationales) and build `evals/report.py` that reads two
+JSONL trace files and supports:
 
-- Pass rate by category (`accuracy`, `governance`, `abstention`, `adversarial`) for Baseline vs. Candidate
-- Exact list of **Improvements** (FAIL → PASS) and **Regressions** (PASS → FAIL)
-- Governance telemetry: raw-table query violations, escalation accuracy, audit-trail coverage, and P50/P95 latency
-- Expandable per-case **Audit Evidence** showing the exact SQL executed and `db_fingerprint`
+- **Executive Scorecard (`--detailed`):** Pass rate by category, improvements vs.
+  regressions, governance/latency telemetry, and collapsible `<details>`
+  per-case trace diffs in `reports/scorecard.md`.
+- **Single-Case Projector Inspector (`--inspect GOV-01`):** Side-by-side
+  Baseline vs. Candidate autopsy showing `teaching_note`, exact SQL, raw answers,
+  numeric error, and every grader verdict for one case.
 
 ## Discuss at your table
 
