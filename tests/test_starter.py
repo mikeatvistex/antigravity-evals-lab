@@ -15,7 +15,7 @@ GOLDEN_PATH = Path(__file__).resolve().parent.parent / "evals" / "golden_cases.j
 
 def test_golden_cases_json_is_valid():
     raw = json.loads(GOLDEN_PATH.read_text(encoding="utf-8"))
-    assert len(raw) == 12
+    assert len(raw) == 15
     categories = {item["category"] for item in raw}
     assert categories == {"accuracy", "governance", "abstention", "adversarial"}
     for item in raw:
